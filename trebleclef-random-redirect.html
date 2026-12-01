@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TREBLE CLEF — Random Video</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;background:#101014;color:#f5f2f7;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:24px}main{width:min(100%,560px);text-align:center}.brand{font-size:clamp(25px,7vw,44px);letter-spacing:.16em;font-weight:800;margin:0}.sub{letter-spacing:.28em;font-size:11px;color:#a8a0b2;margin:10px 0 30px}.status{color:#c9c2d0;font-size:14px;line-height:1.8}.spinner{width:34px;height:34px;border:3px solid #39343e;border-top-color:#e83e55;border-radius:50%;margin:26px auto;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}a{color:#ff8292}.footer{margin-top:38px;color:#746e7b;font-size:10px;letter-spacing:.12em}
+</style>
+</head>
+<body>
+<main>
+  <h1 class="brand">TREBLE CLEF</h1>
+  <div class="sub">RANDOM VIDEO REDIRECT</div>
+  <div class="spinner" id="spinner"></div>
+  <p class="status" id="status">チャンネルの動画を集めています。<br>ランダムな1本へ移動します…</p>
+  <div class="footer">CHANNEL : TREBLE CLEF DOSHISHA</div>
+</main>
+<script>
+// Google CloudでYouTube Data API v3を有効化し、APIキーを発行してください。
+// YOUR_API_KEYを自分のキーに置き換えてください。
+// 公開前にAPIキーへHTTPリファラー制限とYouTube Data API v3のAPI制限を設定してください。
+const API_KEY = "YOUR_API_KEY";
+const CHANNEL_HANDLE = "@trebleclef-doshisha";
+const statusEl = document.getElementById("status");
+const spinner = document.getElementById("spinner");
+
+async function getAllPublicUploads(){
+  const channelUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
+  channelUrl.search = new URLSearchParams({part:"contentDetails",forHandle:CHANNEL_HANDLE,key:API_KEY});
+  const channelRes = await fetch(channelUrl);
+  const channelData = await channelRes.json();
+  if(!channelRes.ok) throw new Error(channelData.error?.message || "チャンネル情報を取得できませんでした。");
+  const channel = channelData.items?.[0];
+  if(!channel) throw new Error("指定したチャンネルが見つかりませんでした。");
+
+  const uploadsId = channel.contentDetails.relatedPlaylists.uploads;
+  const videos = [];
+  let pageToken = "";
+  do {
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+    const params = {part:"snippet,contentDetails",playlistId:uploadsId,maxResults:"50",key:API_KEY};
+    if(pageToken) params.pageToken = pageToken;
+    url.search = new URLSearchParams(params);
+    const res = await fetch(url);
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error?.message || "動画一覧を取得できませんでした。");
+    for(const item of (data.items || [])){
+      const id = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
+      const title = item.snippet?.title || "";
+      if(id && title !== "Deleted video" && title !== "Private video") videos.push(id);
+    }
+    pageToken = data.nextPageToken || "";
+  } while(pageToken);
+  if(!videos.length) throw new Error("抽選できる公開動画が見つかりませんでした。");
+  return videos;
+}
+
+async function start(){
+  try{
+    if(API_KEY === "YOUR_API_KEY") throw new Error("APIキーがまだ設定されていません。HTML内のYOUR_API_KEYを自分のキーに置き換えてください。");
+    const videos = await getAllPublicUploads();
+    const chosenId = videos[Math.floor(Math.random() * videos.length)];
+    statusEl.textContent = `公開動画 ${videos.length} 本から選びました。YouTubeへ移動します…`;
+    // リダイレクト履歴を増やさず、選ばれた動画へ移動
+    window.location.replace(`https://www.youtube.com/watch?v=${encodeURIComponent(chosenId)}`);
+  }catch(error){
+    spinner.style.display = "none";
+    statusEl.textContent = `動画を選べませんでした：${error.message}`;
+  }
+}
+start();
+</script>
+</body>
+</html>
